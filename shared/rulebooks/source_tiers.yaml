@@ -1,0 +1,49 @@
+# Source reliability tiers for external evidence checking.
+# Deterministic domain matching — edit freely per vertical/partner.
+# tier1 = primary/authoritative: regulators, legislation, standards bodies, official filings
+# tier2 = reputable secondary: established press, wire services
+# tier3 = weak: blogs, forums, user-generated content
+# Unmatched domains default to "unknown" (treated between tier2 and tier3).
+version: 1
+tier1:
+  - ".gov"
+  - ".gov.hk"
+  - "sfc.hk"
+  - "hkma.gov.hk"
+  - "hkex.com.hk"
+  - "legco.gov.hk"
+  - "europa.eu"
+  - "eur-lex.europa.eu"
+  - "nist.gov"
+  - "iso.org"
+  - "owasp.org"
+  - "mitre.org"
+  - "sec.gov"
+  - "bis.org"
+  - "imf.org"
+  - ".edu"
+  - "doi.org"
+  - "arxiv.org"
+tier2:
+  - "reuters.com"
+  - "bloomberg.com"
+  - "ft.com"
+  - "wsj.com"
+  - "scmp.com"
+  - "nikkei.com"
+  - "apnews.com"
+  - "economist.com"
+  - "cnbc.com"
+  - "techcrunch.com"
+  - "wikipedia.org"
+tier3:
+  - "medium.com"
+  - "substack.com"
+  - "blogspot.com"
+  - "wordpress.com"
+  - "reddit.com"
+  - "quora.com"
+  - "linkedin.com"
+  - "facebook.com"
+  - "x.com"
+  - "twitter.com"

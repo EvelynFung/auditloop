@@ -1,0 +1,17 @@
+fastapi
+uvicorn
+sqlalchemy
+pydantic
+email-validator
+python-docx
+pdfplumber
+httpx
+pyyaml
+python-multipart
+bcrypt
+python-jose
+reportlab
+scikit-learn
+pytest
+weasyprint
+ddgs

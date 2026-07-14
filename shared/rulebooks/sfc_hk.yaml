@@ -1,0 +1,30 @@
+# Default rulebook for SFC licensed corporations (Hong Kong).
+# Populate/override per design partner: copy to org_<id>.yaml and edit.
+# Sources to verify against primary text before pilot use:
+#   - SFC Circular to LCs on generative AI language models (Nov 2024)
+#   - HKMA Consumer Protection in respect of Use of Generative AI (Aug 2024)
+version: 1
+vertical: sfc_hk_financial
+rules:
+  - name: absolute_return_language
+    type: banned_phrases
+    phrases:
+      - "guaranteed returns"
+      - "guaranteed profit"
+      - "no risk"
+      - "risk-free returns"
+      - "capital protected"
+      - "cannot lose"
+  - name: performance_risk_warning
+    type: required_disclosure
+    triggers:
+      - "return(s)? of \\d+(\\.\\d+)?\\s*%"
+      - "annualised|annualized"
+      - "outperform"
+      - "past performance"
+    disclosures:
+      - "past performance is not (a reliable )?(indicator|guarantee) of future"
+      - "investment involves risk"
+      - "value of investments (can|may) go down as well as up"
+  - name: allocation_sums
+    type: numeric_consistency

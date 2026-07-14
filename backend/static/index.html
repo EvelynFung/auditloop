@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuditLoop — AI Output Review Ledger</title>
+<style>
+:root{
+  --ink:#16233A; --paper:#FBFAF7; --line:#D8DCE4; --muted:#5A6172;
+  --pass:#1E6B45; --flag:#B3541E; --fail:#8C1D18; --chain:#2E4E8F;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:15px/1.55 Georgia,'Times New Roman',serif}
+.mono{font-family:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace}
+header{border-bottom:3px double var(--ink);padding:14px 22px;display:flex;justify-content:space-between;align-items:baseline}
+header h1{font-size:19px;margin:0;letter-spacing:.4px}
+header h1 .tick{color:var(--chain)}
+header .who{font-size:12px;color:var(--muted)}
+main{max-width:1060px;margin:0 auto;padding:22px}
+.card{background:#fff;border:1px solid var(--line);padding:18px 20px;margin-bottom:16px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.6px;color:var(--muted);margin:0 0 12px;font-family:ui-monospace,Menlo,monospace}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 3px}
+input,select{width:100%;padding:8px;border:1px solid var(--line);background:var(--paper);font:inherit}
+button{background:var(--ink);color:#fff;border:0;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;margin-top:12px}
+button.ghost{background:#fff;color:var(--ink);border:1px solid var(--ink)}
+button.approve{background:var(--pass)} button.reject{background:var(--fail)} button.edit{background:var(--flag)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;border-bottom:2px solid var(--ink);padding:7px 8px;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+tr.rowlink{cursor:pointer} tr.rowlink:hover{background:#F2F0EA}
+.status{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.5px}
+.s-ready{color:var(--flag)} .s-reviewed{color:var(--pass)} .s-processing{color:var(--chain)} .s-error{color:var(--fail)}
+.result-pass{color:var(--pass);font-weight:bold} .result-flag{color:var(--flag);font-weight:bold}
+.result-not_applicable{color:var(--muted)} .result-soft_review{color:var(--muted);font-weight:bold}
+.result-error{color:var(--fail)}
+.claimcard{border:1px solid var(--line);border-left:4px solid var(--flag);padding:12px 14px;margin:10px 0;background:#fff}
+.claimcard.decided{border-left-color:var(--pass);opacity:.85}
+.claimcard.soft{border-left:4px dashed #C4B5A0;background:#FDFCFA;opacity:.9}
+.claimtext{font-style:italic}
+.checkline{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.doctext{white-space:pre-wrap;background:#fff;border:1px solid var(--line);padding:16px;font-size:13.5px;max-height:420px;overflow:auto}
+mark{background:#F6E3C5;padding:0 2px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:820px){.split{grid-template-columns:1fr}}
+.chainfoot{font-size:11px;color:var(--chain);font-family:ui-monospace,monospace;margin-top:8px;word-break:break-all}
+.err{color:var(--fail);font-size:13px;margin-top:8px}
+.note{font-size:12px;color:var(--muted)}
+a{color:var(--chain)}
+.flagcount{display:inline-block;min-width:20px;text-align:center;background:var(--flag);color:#fff;font-family:ui-monospace,monospace;font-size:11px;padding:1px 5px}
+.flagcount.zero{background:var(--pass)}
+.tierbadge{display:inline-block;font-family:ui-monospace,monospace;font-size:10px;padding:0 5px;border:1px solid var(--line);letter-spacing:.5px}
+.t-tier1{background:var(--pass);color:#fff;border-color:var(--pass)}
+.t-tier2{background:#EAF0FA;color:var(--chain);border-color:var(--chain)}
+.t-tier3{background:#FBEEE4;color:var(--flag);border-color:var(--flag)}
+.t-unknown{background:#F2F0EA;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>AuditLoop <span class="tick mono">⧉ ledger</span></h1>
+  <div class="who mono" id="who"></div>
+</header>
+<main id="app"></main>
+<script>
+const $=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d};
+const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const app=document.getElementById('app');
+let TOKEN=sessionStorage.getItem('t')||'', ROLE=sessionStorage.getItem('r')||'', EMAIL=sessionStorage.getItem('e')||'';
+const api=async(m,p,body,isForm)=>{
+  const opt={method:m,headers:{}};
+  if(TOKEN)opt.headers['Authorization']='Bearer '+TOKEN;
+  if(body&&!isForm){opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}
+  if(isForm)opt.body=body;
+  const r=await fetch(p,opt);
+  if(!r.ok)throw new Error((await r.json()).detail||r.status);
+  const ct=r.headers.get('content-type')||'';
+  return ct.includes('json')?r.json():r.blob();
+};
+function who(){document.getElementById('who').textContent=EMAIL?EMAIL+' ('+(ROLE||'reviewer')+')  ·  sign out':'';
+  document.getElementById('who').style.cursor='pointer';
+  document.getElementById('who').onclick=()=>{sessionStorage.clear();TOKEN='';location.reload();};}
+
+function loginView(){
+  app.innerHTML='';
+  const c=$(`<div class="card" style="max-width:430px;margin:60px auto">
+    <h2>Sign in</h2>
+    <label>Email</label><input id="em" type="email">
+    <label>Password</label><input id="pw" type="password">
+    <button id="go">Sign in</button>
+    <div class="err" id="err"></div>
+    <hr style="border:none;border-top:1px solid var(--line);margin:18px 0">
+    <h2>Register a firm</h2>
+    <label>Firm name</label><input id="org">
+    <label>Admin email</label><input id="rem" type="email">
+    <label>Password</label><input id="rpw" type="password">
+    <button class="ghost" id="reg">Create firm</button>
+  </div>`);
+  app.appendChild(c);
+  c.querySelector('#go').onclick=async()=>{try{
+    const r=await api('POST','/auth/login',{email:em.value,password:pw.value});
+    TOKEN=r.token;EMAIL=em.value;ROLE=r.role;
+    sessionStorage.setItem('t',TOKEN);sessionStorage.setItem('e',EMAIL);sessionStorage.setItem('r',ROLE);
+    who();listView();
+  }catch(e){c.querySelector('#err').textContent=e.message;}};
+  c.querySelector('#reg').onclick=async()=>{try{
+    const r=await api('POST','/auth/register-org',{org_name:org.value,email:rem.value,password:rpw.value});
+    TOKEN=r.token;EMAIL=rem.value;ROLE='admin';
+    sessionStorage.setItem('t',TOKEN);sessionStorage.setItem('e',EMAIL);sessionStorage.setItem('r',ROLE);
+    who();listView();
+  }catch(e){c.querySelector('#err').textContent=e.message;}};
+}
+
+async function listView(){
+  app.innerHTML='';
+  const isAdmin = ROLE==='admin';
+  if(isAdmin){
+    const an=$(`<div class="card"><h2>Compliance dashboard</h2><div id="anx" class="note">loading…</div></div>`);
+    app.appendChild(an);
+    api('GET','/orgs/analytics').then(a=>{
+      const fb=Object.entries(a.flags_by_check).map(([k,v])=>`${k.split(':')[0]}: <b>${v}</b>`).join(' · ')||'none';
+      const dc=Object.entries(a.decisions_by_type).map(([k,v])=>`${k}: <b>${v}</b>`).join(' · ')||'none yet';
+      an.querySelector('#anx').innerHTML=
+        `<table><tr><th>Documents reviewed</th><th>Reference docs</th><th>Claims examined</th><th>LLM spend (month)</th></tr>
+        <tr><td>${a.documents_total} (${Object.entries(a.documents_by_status).map(([k,v])=>k+': '+v).join(', ')||'—'})</td>
+        <td>${a.reference_documents}</td><td>${a.claims_total}</td><td>$${a.llm_cost_month_usd}</td></tr></table>
+        <p>Flags by check — ${fb}</p><p>Human decisions — ${dc}</p>`;
+    }).catch(()=>{an.querySelector('#anx').textContent='analytics unavailable';});
+  }
+  const up=$(`<div class="card"><h2>Submit for review</h2>
+    <div class="split"><div>
+      <label>Document (.docx / .pdf / .txt)</label><input type="file" id="f">
+      <label>Kind</label><select id="k"><option value="review">AI-generated content (to review)</option>
+      ${isAdmin?'<option value="reference">Reference document (source of record)</option>':''}</select>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:10px">
+        <input type="checkbox" id="ext" style="width:auto"> Also verify claims via live web search
+        <span class="note">(free with DuckDuckGo; flags weakly-sourced claims)</span></label>
+      <button id="u">Upload file</button> <span class="note" id="unote"></span>
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+        <label>— or fetch from URL (PDF or webpage, converted automatically)</label>
+        <input id="furl" placeholder="https://hkma.gov.hk/...circular.pdf">
+        <label>Kind</label><select id="fk">${isAdmin?'<option value="reference">Reference document (source of record)</option>':''}
+        <option value="review">AI-generated content (to review)</option></select>
+        <button class="ghost" id="fu">Fetch URL</button> <span class="note" id="fnote"></span>
+      </div>
+    </div><div class="note">${isAdmin?
+    'Admin view: upload the firm\'s <b>reference documents</b> (policies, factsheets, regulatory circulars) that employee submissions are checked against, and monitor review activity above.':
+    'Upload your AI-assisted document to get an analysis: flagged statements, evidence status against firm reference documents, and web-source quality. Record a decision on each flag — <b>Needs edit</b> plus a comment is how you note your fix.'}<br><br>
+    <b>Fetch URL</b> works with any public PDF (SFC, HKMA, EUR-Lex, HKEX) or webpage — HTML pages
+    are converted to PDF locally before ingestion, at zero cost.</div></div></div>`);
+  const tbl=$(`<div class="card"><h2>Document register</h2>
+    <table><thead><tr><th>#</th><th>Document</th><th>Kind</th><th>Status</th><th>Flags</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table><div class="chainfoot" id="cost"></div></div>`);
+  app.appendChild(up);app.appendChild(tbl);
+  up.querySelector('#u').onclick=async()=>{
+    const file=up.querySelector('#f').files[0];if(!file)return;
+    const fd=new FormData();fd.append('file',file);
+    const note=up.querySelector('#unote');
+    note.textContent='Uploading…';
+    try{
+      const r=await api('POST','/documents?kind='+up.querySelector('#k').value,fd,true);
+      note.textContent='Uploaded as #'+r.document_id;
+      if(up.querySelector('#k').value==='review'){await api('POST','/documents/'+r.document_id+'/process?external='+(up.querySelector('#ext').checked?'true':'false'));}
+      setTimeout(refresh,700);
+    }catch(e){note.textContent=e.message;}
+  };
+  up.querySelector('#fu').onclick=async()=>{
+    const url=up.querySelector('#furl').value.trim();
+    const kind=up.querySelector('#fk').value;
+    const note=up.querySelector('#fnote');
+    if(!url){note.textContent='Enter a URL first.';return;}
+    note.textContent='Fetching… (may take 10-20s for large PDFs)';
+    up.querySelector('#fu').disabled=true;
+    try{
+      const r=await api('POST','/documents/fetch-url',{url,kind});
+      note.textContent=`✓ Ingested as #${r.document_id} — ${r.filename} (${r.size_kb}KB)`;
+      if(kind==='review'){await api('POST','/documents/'+r.document_id+'/process');}
+      up.querySelector('#furl').value='';
+      setTimeout(refresh,700);
+    }catch(e){note.textContent='Error: '+e.message;}
+    finally{up.querySelector('#fu').disabled=false;}
+  };
+  async function refresh(){
+    const docs=await api('GET','/documents');
+    const rows=tbl.querySelector('#rows');rows.innerHTML='';
+    docs.forEach(d=>{
+      const tr=document.createElement('tr');tr.className='rowlink';
+      tr.innerHTML=`<td class="mono">${d.id}</td><td>${d.filename}</td><td class="mono">${d.kind}</td>
+        <td class="status s-${d.status}">${d.status.toUpperCase()}</td>
+        <td><span class="flagcount ${d.flags? '':'zero'}">${d.flags}</span></td>
+        <td>${d.kind==='review'?'<a href="#">open ›</a>':''}</td>`;
+      if(d.kind==='review')tr.onclick=()=>reviewView(d.id);
+      rows.appendChild(tr);
+      if(d.status==='processing')setTimeout(refresh,1200);
+    });
+    try{const c=await api('GET','/orgs/cost');
+      tbl.querySelector('#cost').textContent='LLM spend this month: $'+c.month_cost_usd+(c.alert?'  ⚠ over alert threshold':'');}catch(e){}
+  }
+  refresh();
+}
+
+async function reviewView(id){
+  app.innerHTML='';
+  const d=await api('GET','/documents/'+id);
+  let html=esc(d.text||'');
+  const claims=(d.claims||[]).map(c=>{
+    const pre=esc((d.text||'').slice(0,c.start)), body=esc((d.text||'').slice(c.start,c.end));
+    return Object.assign({},c,{escStart:c.start>=0?pre.length:-1,escEnd:c.start>=0?pre.length+body.length:-1});
+  });
+  claims.filter(c=>c.escStart>=0).sort((a,b)=>b.escStart-a.escStart)
+    .forEach(c=>{html=html.slice(0,c.escStart)+'<mark>'+html.slice(c.escStart,c.escEnd)+'</mark>'+html.slice(c.escEnd);});
+  const head=$(`<div class="card">${d.error?'<div class="err">Processing error: '+esc(d.error)+'</div>':''}<h2>Reviewing #${d.id} — ${esc(d.filename)}
+    <span class="status s-${d.status}" style="float:right">${d.status.toUpperCase()}</span></h2>
+    <button class="ghost" id="back">‹ Register</button>
+    <button id="pdf">Download evidence report (PDF)</button></div>`);
+  const grid=document.createElement('div');grid.className='split';
+  const leftCol=document.createElement('div');
+  leftCol.appendChild($('<h2 style="margin-top:0">Original text</h2>'));
+  const docDiv=document.createElement('div');docDiv.className='doctext';docDiv.innerHTML=html;
+  leftCol.appendChild(docDiv);
+  const rightCol=document.createElement('div');rightCol.id='claims';
+  rightCol.innerHTML='<h2 style="margin-top:0">Claims &amp; checks</h2>';
+  grid.appendChild(leftCol);grid.appendChild(rightCol);
+  app.appendChild(head);app.appendChild(grid);
+  head.querySelector('#back').onclick=listView;
+  head.querySelector('#pdf').onclick=async()=>{
+    const blob=await api('GET','/documents/'+id+'/report');
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='auditloop_report_'+id+'.pdf';a.click();};
+  const box=rightCol;
+  (d.claims||[]).forEach(c=>{
+    const flagged=c.checks.some(ch=>ch.result==='flag');
+    const decided=c.decisions.length>0;
+    const isSoft=!flagged && c.checks.some(ch=>ch.name==='triage'&&ch.result==='soft_review');
+    if(isSoft){
+      const triageCh=c.checks.find(ch=>ch.name==='triage');
+      const cat=esc((triageCh&&triageCh.detail&&triageCh.detail.category)||'general context').replace(/_/g,' ');
+      const card=$(`<div class="claimcard soft ${decided?'decided':''}">
+        <div class="claimtext">"${esc(c.text)}"</div>
+        <div class="checkline"><span class="result-soft_review">CONTEXT</span>
+          · <span class="mono">triage</span> · <b>${cat}</b>
+          — no evidence check required<br>
+          <span class="note">${esc((triageCh&&triageCh.detail&&triageCh.detail.rationale)||'')}</span>
+        </div>
+        ${decided
+          ?`<div class="checkline note">Left as-is by reviewer</div>`
+          :`<span class="note">Optional — </span>
+            <button class="ghost" id="src-${c.id}" style="margin-top:6px;padding:4px 10px;font-size:12px">Find source</button>
+            <button class="ghost" id="lai-${c.id}" style="margin-top:6px;padding:4px 10px;font-size:12px">Leave as-is</button>`}
+      </div>`);
+      if(!decided){
+        card.querySelector(`#src-${c.id}`).onclick=async()=>{
+          card.querySelector(`#src-${c.id}`).textContent='Searching…';
+          try{
+            await api('POST',`/documents/${id}/claims/${c.id}/fetch-source`);
+            reviewView(id);
+          }catch(e){card.querySelector(`#src-${c.id}`).textContent='Error: '+e.message;}
+        };
+        card.querySelector(`#lai-${c.id}`).onclick=async()=>{
+          await api('POST','/decisions',{claim_id:c.id,decision:'approve',comment:'General context — no source required'});
+          reviewView(id);
+        };
+      }
+      box.appendChild(card);
+      return;
+    }
+    const card=$(`<div class="claimcard ${decided?'decided':''}">
+      <div class="claimtext">"${esc(c.text)}"</div>
+      ${c.checks.filter(ch=>ch.name!=='triage').map(ch=>`<div class="checkline"><span class="result-${ch.result}">${ch.result.toUpperCase()}</span>
+        · <span class="mono">${ch.name}</span>${ch.detail.label?' · <b>'+esc(ch.detail.label).replace(/_/g,' ')+'</b>':''}<br>
+        ${esc(ch.detail.rationale||ch.detail.phrase||ch.detail.reason||'')}
+        ${(ch.detail.sources||[]).map(s=>`<br><span class="tierbadge t-${s.tier}">${s.tier}</span>
+          <a href="${s.url}" target="_blank" rel="noopener">${esc(s.domain)}</a> ${esc(s.title||'')}`).join('')}
+      </div>`).join('')}
+      ${decided?`<div class="checkline">Decision: <b>${esc(c.decisions[c.decisions.length-1].decision)}</b>
+        ${esc(c.decisions[c.decisions.length-1].comment)}</div>`:
+      (flagged?`<label>Comment</label><input class="cm">
+        <button class="approve">Approve as written</button>
+        <button class="reject">Reject</button>
+        <button class="edit">Needs edit</button>`:'')}
+    </div>`);
+    ['approve','reject','edit'].forEach(k=>{
+      const b=card.querySelector('button.'+k);
+      if(b)b.onclick=async()=>{
+        await api('POST','/decisions',{claim_id:c.id,decision:k==='edit'?'edit_required':k,
+          comment:card.querySelector('.cm').value});
+        reviewView(id);
+      };
+    });
+    box.appendChild(card);
+  });
+}
+
+if(TOKEN){who();listView();}else loginView();
+</script>
+</body>
+</html>

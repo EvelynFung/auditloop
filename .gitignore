@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Local data — never commit databases or uploaded documents
+*.db
+data/
+backend/data/
+
+# Secrets
+.env
+
+# OS
+.DS_Store
