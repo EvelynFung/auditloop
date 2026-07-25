@@ -1,6 +1,6 @@
 # AuditLoop
 
-[![Tests](https://github.com/EvelynFung/auditloop/actions/workflows/tests.yml/badge.svg)](https://github.com/EvelynFung/auditloop/actions/workflows/tests.yml)
+[![CI/CD](https://github.com/EvelynFung/auditloop/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/EvelynFung/auditloop/actions/workflows/ci-cd.yml)
 
 **AI output review and tamper-evident audit trail for regulated firms.**
 
@@ -86,6 +86,14 @@ The suite covers document ingestion and deduplication, the full check pipeline,
 per-claim error isolation (one failed LLM call never fails a whole document),
 audit-chain integrity and tamper detection, org-level data isolation, and role
 permissions.
+
+## CI/CD
+
+[`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every push and pull
+request against `main`: it installs dependencies and runs the full test suite on a clean
+runner. On `main`, once tests pass, a second job triggers a deploy via a Render deploy
+hook — it's a no-op with a clear log message until `RENDER_DEPLOY_HOOK_URL` is configured
+as a repository secret, so the pipeline is safe to run before a deploy target exists.
 
 ## Architecture notes
 
