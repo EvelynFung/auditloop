@@ -1,5 +1,7 @@
 # AuditLoop
 
+[![Tests](https://github.com/EvelynFung/auditloop/actions/workflows/tests.yml/badge.svg)](https://github.com/EvelynFung/auditloop/actions/workflows/tests.yml)
+
 **AI output review and tamper-evident audit trail for regulated firms.**
 
 Employees at regulated firms increasingly use AI tools to draft documents. AuditLoop gives
