@@ -121,6 +121,6 @@ as a repository secret, so the pipeline is safe to run before a deploy target ex
 - No accuracy metrics are claimed: results are flags for human review, and every report
   carries that disclaimer.
 
-## License
+## Note
 
-All rights reserved.
+- PoC using Claude Code
